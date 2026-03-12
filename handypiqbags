@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Handypiq</title>
+<style>
+body{font-family:'Segoe UI',Arial,sans-serif;margin:0;background:#f5f5f5;color:#222}
+header{background:#111;color:#fff;padding:30px;text-align:center}
+header h1{margin:0;font-size:34px;letter-spacing:2px}
+header p{margin:6px 0 0;color:#ccc}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:28px;padding:35px;max-width:1150px;margin:auto}
+.card{background:#fff;border-radius:16px;padding:15px;box-shadow:0 10px 25px rgba(0,0,0,0.08);transition:0.25s}
+.card:hover{transform:translateY(-6px)}
+.imgbox{overflow:hidden;border-radius:12px}
+.imgbox img{width:100%;transition:0.4s}
+.imgbox:hover img{transform:scale(1.08)}
+.card h3{margin:12px 0 6px;font-size:18px}
+.price{font-weight:bold;margin-bottom:6px}
+.stock{font-size:12px;color:#c0392b;margin-bottom:10px}
+.controls{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+.controls button{width:28px;height:28px;border:none;border-radius:6px;background:#ddd;font-weight:bold;cursor:pointer}
+.addbtn{background:#111;color:#fff;border:none;padding:9px;border-radius:8px;width:100%;cursor:pointer}
+.cartbox{position:fixed;bottom:20px;right:20px;background:#fff;padding:18px 22px;border-radius:14px;box-shadow:0 12px 28px rgba(0,0,0,0.2)}
+.cartbox p{margin:0 0 10px;font-weight:bold}
+.cartbox button{background:#25D366;color:#fff;border:none;padding:10px 16px;border-radius:9px;font-weight:bold;cursor:pointer}
+.review-section{max-width:900px;margin:40px auto;padding:20px}
+.review-section h2{text-align:center;margin-bottom:20px}
+.review-form{background:#fff;padding:20px;border-radius:12px;box-shadow:0 8px 20px rgba(0,0,0,0.08);margin-bottom:25px}
+.review-form input,.review-form textarea{width:100%;padding:10px;margin:8px 0;border-radius:6px;border:1px solid #ccc}
+.review-form button{background:#111;color:#fff;border:none;padding:10px 14px;border-radius:8px;cursor:pointer}
+.review{background:#fff;padding:15px;border-radius:10px;box-shadow:0 6px 15px rgba(0,0,0,0.07);margin-bottom:12px}
+.review strong{display:block;margin-bottom:4px}
+footer{text-align:center;padding:30px;color:#777;font-size:13px}
+</style>
+</head>
+<body>
+<header>
+<h1>Handypiq</h1>
+<p>Handpicked Elegance</p>
+</header>
+
+<div class="grid" id="products"></div>
+<div class="cartbox">
+<p id="total">Total: ₹0</p>
+<button onclick="checkout()">Order on WhatsApp</button>
+</div>
+
+<div class="review-section">
+<h2>Customer Reviews</h2>
+<div class="review-form">
+<input type="text" id="name" placeholder="Your name">
+<textarea id="comment" placeholder="Write your review"></textarea>
+<button onclick="addReview()">Submit Review</button>
+</div>
+<div id="reviewList"></div>
+</div>
+
+<footer>© Handypiq</footer>
+
+<!-- Firebase SDK -->
+<script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-database-compat.js"></script>
+<script>
+// ---------------- FIREBASE CONFIG ----------------
+const firebaseConfig = {
+  apiKey: "YOUR_API_KEY",
+  authDomain: "YOUR_PROJECT_ID.firebaseapp.com",
+  databaseURL: "https://YOUR_PROJECT_ID.firebaseio.com",
+  projectId: "YOUR_PROJECT_ID",
+  storageBucket: "YOUR_PROJECT_ID.appspot.com",
+  messagingSenderId: "YOUR_SENDER_ID",
+  appId: "YOUR_APP_ID"
+};
+firebase.initializeApp(firebaseConfig);
+const db = firebase.database();
+
+// ---------------- PRODUCTS ----------------
+const phone="971000000000";
+const products=[
+  {name:"Classic Black Bag",price:1200,stock:3,img:"https://images.unsplash.com/photo-1590874103328-eac38a683ce7"},
+  {name:"Mini Party Bag",price:800,stock:5,img:"https://images.unsplash.com/photo-1584917865442-de89df76afd3"},
+  {name:"Daily Tote",price:950,stock:4,img:"https://images.unsplash.com/photo-1548036328-c9fa89d128fa"},
+  {name:"Elegant Brown Bag",price:1100,stock:2,img:"https://images.unsplash.com/photo-1600185365483-26d7a4cc7519"}
+];
+
+let cart={};
+const container=document.getElementById("products");
+products.forEach((p,i)=>{
+  cart[i]=0;
+  const div=document.createElement("div");
+  div.className="card";
+  let stockText=p.stock<=3?`Only ${p.stock} left in stock`:`In stock`;
+  div.innerHTML=`
+    <div class="imgbox"><img src="${p.img}"></div>
+    <h3>${p.name}</h3>
+    <p class="price">₹${p.price}</p>
+    <p class="stock">${stockText}</p>
+    <div class="controls">
+      <button onclick="changeQty(${i},-1)">-</button>
+      <span id="q${i}">0</span>
+      <button onclick="changeQty(${i},1)">+</button>
+    </div>
+    <button class="addbtn" onclick="add(${i})">Add to Cart</button>
+  `;
+  container.appendChild(div);
+});
+
+function changeQty(i,val){
+  cart[i]+=val;
+  if(cart[i]<0) cart[i]=0;
+  if(cart[i]>products[i].stock) cart[i]=products[i].stock;
+  document.getElementById("q"+i).innerText=cart[i];
+  updateTotal();
+}
+
+function add(i){
+  if(cart[i]==0) cart[i]=1;
+  document.getElementById("q"+i).innerText=cart[i];
+  updateTotal();
+  alert("Added to cart");
+}
+
+function updateTotal(){
+  let total=0;
+  products.forEach((p,i)=>{total+=p.price*cart[i];});
+  document.getElementById("total").innerText="Total: ₹"+total;
+}
+
+function checkout(){
+  let msg="Hello Handypiq,%0AI want to order:%0A";
+  let total=0;
+  let hasItem=false;
+  products.forEach((p,i)=>{
+    if(cart[i]>0){
+      hasItem=true;
+      msg+=`- ${p.name} x${cart[i]} (₹${p.price})%0A`;
+      total+=p.price*cart[i];
+    }
+  });
+  if(!hasItem){alert("Cart is empty");return;}
+  msg+=`Total: ₹${total}`;
+  window.open(`https://wa.me/${phone}?text=${msg}`);
+}
+
+// ---------------- REVIEWS ----------------
+const reviewList=document.getElementById("reviewList");
+function addReview(){
+  const name=document.getElementById("name").value.trim();
+  const comment=document.getElementById("comment").value.trim();
+  if(!name||!comment){alert("Please fill name and review");return;}
+  const newReviewKey = db.ref().child('reviews').push().key;
+  db.ref('reviews/' + newReviewKey).set({name:name,comment:comment});
+  document.getElementById("name").value="";
+  document.getElementById("comment").value="";
+}
+
+// Load and update reviews in real-time
+db.ref('reviews').on('value',(snapshot)=>{
+  reviewList.innerHTML='';
+  snapshot.forEach((childSnapshot)=>{
+    const data=childSnapshot.val();
+    const div=document.createElement("div");
+    div.className="review";
+    div.innerHTML=`<strong>${data.name}</strong><span>${data.comment}</span>`;
+    reviewList.prepend(div);
+  });
+});
+</script>
+</body>
+</html>
